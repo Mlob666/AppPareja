@@ -1,0 +1,38 @@
+name: MiAppPersonal
+options:
+  bundleIdPrefix: com.miapp
+  deploymentTarget:
+    iOS: "17.0"
+
+targets:
+  MiApp:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.miapp.personal
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    entitlements:
+      path: App/MiApp.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.miapp.personal
+    dependencies:
+      - target: MiWidgetExtension
+
+  MiWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Widget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.miapp.personal.widget
+        INFOPLIST_KEY_NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/MiWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.miapp.personal

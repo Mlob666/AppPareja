@@ -1,0 +1,42 @@
+name: Compilar iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar proyecto de Xcode
+        run: xcodegen generate
+
+      - name: Compilar app sin firmar
+        run: |
+          xcodebuild -project MiAppPersonal.xcodeproj \
+            -scheme MiApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Empaquetar archivo .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/MiApp.app Payload/
+          zip -r MiAppPersonal.ipa Payload
+
+      - name: Subir .ipa para descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiAppPersonal-IPA
+          path: MiAppPersonal.ipa
