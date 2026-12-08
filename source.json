@@ -1,0 +1,23 @@
+{
+  "name": "Mi App Personal",
+  "identifier": "com.mlob666.source",
+  "apps": [
+    {
+      "name": "MiApp",
+      "bundleIdentifier": "com.miapp.personal",
+      "developerName": "Mlob666",
+      "localizedDescription": "App personal con widget sincronizado.",
+      "iconURL": "https://raw.githubusercontent.com/Mlob666/AppPareja/main/icon.png",
+      "tintColor": "#6366F1",
+      "versions": [
+        {
+          "version": "1.0.7",
+          "date": "2026-12-08T03:36:33Z",
+          "size": 30749,
+          "downloadURL": "https://github.com/Mlob666/AppPareja/releases/download/latest/MiAppPersonal.ipa",
+          "localizedDescription": "Compilación #7"
+        }
+      ]
+    }
+  ]
+}
