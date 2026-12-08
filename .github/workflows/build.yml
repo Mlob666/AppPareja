@@ -25,7 +25,7 @@ jobs:
             -target MiWidgetExtension \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            SYMROOT=build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
@@ -33,9 +33,9 @@ jobs:
       - name: Empaquetar .ipa con el Widget incluido
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/MiApp.app Payload/
+          cp -r build/Release-iphoneos/MiApp.app Payload/
           mkdir -p Payload/MiApp.app/PlugIns
-          cp -r build/Build/Products/Release-iphoneos/MiWidgetExtension.appex Payload/MiApp.app/PlugIns/
+          cp -r build/Release-iphoneos/MiWidgetExtension.appex Payload/MiApp.app/PlugIns/
           zip -r MiAppPersonal.ipa Payload
 
       - name: Subir .ipa para descarga
