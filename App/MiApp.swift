@@ -15,43 +15,33 @@ struct ContentView: View {
     @State private var paginaActual: Int = 0
     @State private var ahora: Date = Date()
     
-    // Reloj que actualiza cada segundo
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
-    // Fecha de inicio: 8 de marzo de 2023 (00:00)
-    private var fechaInicio: Date {
-        var components = DateComponents()
-        components.year = 2023
-        components.month = 3
-        components.day = 8
-        components.hour = 0
-        components.minute = 0
-        components.second = 0
-        return Calendar.current.date(from: components) ?? Date()
-    }
+    // 8 de marzo de 2023 a las 23:04 en España (CET = UTC+1)
+    private static let startDate: Date = {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: "2023-03-08T23:04:00+01:00") ?? Date()
+    }()
     
     var body: some View {
         ZStack {
-            // Fondo principal (#0d0a12)
             Color(red: 13/255, green: 10/255, blue: 18/255)
                 .ignoresSafeArea()
             
             ScrollView {
                 VStack(spacing: 16) {
-                    // Carrusel deslizable con 2 vistas
                     TabView(selection: $paginaActual) {
-                        TarjetaVista1(desde: fechaInicio, hasta: ahora)
+                        TarjetaVista1(desde: Self.startDate, hasta: ahora)
                             .padding(.horizontal, 4)
                             .tag(0)
                         
-                        TarjetaVista2(desde: fechaInicio, hasta: ahora)
+                        TarjetaVista2(desde: Self.startDate, hasta: ahora)
                             .padding(.horizontal, 4)
                             .tag(1)
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .frame(height: 155)
                     
-                    // Puntos indicadores (Dots)
                     HStack(spacing: 8) {
                         Circle()
                             .fill(paginaActual == 0 ? Color.white : Color.white.opacity(0.2))
@@ -74,7 +64,7 @@ struct ContentView: View {
     }
 }
 
-// MARK: - VISTA 1: Días, Horas, Minutos, Segundos
+// MARK: - VISTA 1: Días, Horas, Minutos, Segundos totales
 struct TarjetaVista1: View {
     let desde: Date
     let hasta: Date
@@ -101,30 +91,36 @@ struct TarjetaVista1: View {
     }
 }
 
-// MARK: - VISTA 2: Años, Meses, Días, Horas, Minutos
+// MARK: - VISTA 2: Años, Meses, Días, Horas, Minutos (referencia 23:04 España)
 struct TarjetaVista2: View {
     let desde: Date
     let hasta: Date
     
+    private static let calendarioEspana: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
+        return cal
+    }()
+    
     private var componentes: DateComponents {
-        Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: desde, to: hasta)
+        Self.calendarioEspana.dateComponents([.year, .month, .day, .hour, .minute], from: desde, to: hasta)
     }
     
     var body: some View {
         TarjetaEstiloPareja(titulo: "JUNTOS POR") {
             let c = componentes
             HStack(spacing: 0) {
-                CeldaTiempo(valor: "\(c.year ?? 0)", etiqueta: "años", mostrarSeparador: true)
-                CeldaTiempo(valor: "\(c.month ?? 0)", etiqueta: "meses", mostrarSeparador: true)
-                CeldaTiempo(valor: "\(c.day ?? 0)", etiqueta: "días", mostrarSeparador: true)
-                CeldaTiempo(valor: String(format: "%02d", c.hour ?? 0), etiqueta: "horas", mostrarSeparador: true)
-                CeldaTiempo(valor: String(format: "%02d", c.minute ?? 0), etiqueta: "minutos", mostrarSeparador: false)
+                CeldaTiempo(valor: "\(max(0, c.year ?? 0))", etiqueta: "años", mostrarSeparador: true)
+                CeldaTiempo(valor: "\(max(0, c.month ?? 0))", etiqueta: "meses", mostrarSeparador: true)
+                CeldaTiempo(valor: "\(max(0, c.day ?? 0))", etiqueta: "días", mostrarSeparador: true)
+                CeldaTiempo(valor: String(format: "%02d", max(0, c.hour ?? 0)), etiqueta: "horas", mostrarSeparador: true)
+                CeldaTiempo(valor: String(format: "%02d", max(0, c.minute ?? 0)), etiqueta: "minutos", mostrarSeparador: false)
             }
         }
     }
 }
 
-// MARK: - Componentes Reutilizables del Diseño Web
+// MARK: - Componentes Reutilizables
 struct TarjetaEstiloPareja<Content: View>: View {
     let titulo: String
     @ViewBuilder let contenido: Content
@@ -134,7 +130,7 @@ struct TarjetaEstiloPareja<Content: View>: View {
             Text(titulo)
                 .font(.system(size: 13, weight: .bold))
                 .tracking(1.5)
-                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255)) // #ff9ebb
+                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
             
             contenido
         }
@@ -144,8 +140,8 @@ struct TarjetaEstiloPareja<Content: View>: View {
         .background(
             LinearGradient(
                 colors: [
-                    Color(red: 42/255, green: 22/255, blue: 54/255), // #2a1636
-                    Color(red: 26/255, green: 16/255, blue: 36/255)  // #1a1024
+                    Color(red: 42/255, green: 22/255, blue: 54/255),
+                    Color(red: 26/255, green: 16/255, blue: 36/255)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -175,7 +171,7 @@ struct CeldaTiempo: View {
                 
                 Text(etiqueta)
                     .font(.system(size: 11))
-                    .foregroundColor(Color(red: 160/255, green: 149/255, blue: 168/255)) // #a095a8
+                    .foregroundColor(Color(red: 160/255, green: 149/255, blue: 168/255))
             }
             .frame(maxWidth: .infinity)
             

@@ -17,9 +17,9 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<JuntosEntry>) -> ()) {
         let ahora = Date()
         let entry = JuntosEntry(date: ahora)
-        // Programa la próxima actualización automática justo a la medianoche siguiente
-        let manana = Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: 1, to: ahora) ?? ahora)
-        let timeline = Timeline(entries: [entry], policy: .after(manana))
+        // Actualiza cada hora para reflejar el cambio exacto a las 23:04 de España
+        let siguienteHora = Calendar.current.date(byAdding: .hour, value: 1, to: ahora) ?? ahora
+        let timeline = Timeline(entries: [entry], policy: .after(siguienteHora))
         completion(timeline)
     }
 }
@@ -28,20 +28,24 @@ struct MiWidgetEntryView: View {
     var entry: Provider.Entry
     @Environment(\.widgetFamily) var family
     
-    private var fechaInicio: Date {
-        var components = DateComponents()
-        components.year = 2023
-        components.month = 3
-        components.day = 8
-        return Calendar.current.date(from: components) ?? Date()
-    }
+    // 8 de marzo de 2023 a las 23:04 en España (CET = UTC+1)
+    private static let startDate: Date = {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: "2023-03-08T23:04:00+01:00") ?? Date()
+    }()
+    
+    private static let calendarioEspana: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
+        return cal
+    }()
     
     private var diasTotales: Int {
-        max(0, Int(entry.date.timeIntervalSince(fechaInicio)) / 86400)
+        max(0, Int(entry.date.timeIntervalSince(Self.startDate)) / 86400)
     }
     
-    private var desgloseAnosMeses: DateComponents {
-        Calendar.current.dateComponents([.year, .month, .day], from: fechaInicio, to: entry.date)
+    private var componentes: DateComponents {
+        Self.calendarioEspana.dateComponents([.year, .month, .day], from: Self.startDate, to: entry.date)
     }
 
     var body: some View {
@@ -52,7 +56,6 @@ struct MiWidgetEntryView: View {
                 .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
             
             if family == .systemSmall {
-                // Widget cuadrado pequeño: Días totales
                 VStack(spacing: 2) {
                     Text("\(diasTotales)")
                         .font(.system(size: 34, weight: .bold))
@@ -62,12 +65,11 @@ struct MiWidgetEntryView: View {
                         .foregroundColor(Color(red: 160/255, green: 149/255, blue: 168/255))
                 }
             } else {
-                // Widget rectangular mediano: Años, Meses, Días y Total
-                let c = desgloseAnosMeses
+                let c = componentes
                 HStack(spacing: 0) {
-                    columnaWidget(valor: "\(c.year ?? 0)", etiqueta: "años", separador: true)
-                    columnaWidget(valor: "\(c.month ?? 0)", etiqueta: "meses", separador: true)
-                    columnaWidget(valor: "\(c.day ?? 0)", etiqueta: "días", separador: true)
+                    columnaWidget(valor: "\(max(0, c.year ?? 0))", etiqueta: "años", separador: true)
+                    columnaWidget(valor: "\(max(0, c.month ?? 0))", etiqueta: "meses", separador: true)
+                    columnaWidget(valor: "\(max(0, c.day ?? 0))", etiqueta: "días", separador: true)
                     columnaWidget(valor: "\(diasTotales)", etiqueta: "total días", separador: false)
                 }
             }
