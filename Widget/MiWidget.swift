@@ -22,9 +22,25 @@ struct Provider: TimelineProvider {
     }
 
     private func leerDato() -> String {
-        let groupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "group.com.miapp.personal"
-        let defaults = UserDefaults(suiteName: groupID)
-        return defaults?.string(forKey: "mensaje") ?? "Sin datos"
+        // 1. Intenta leer por el identificador directo
+        if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.miapp.personal")?.appendingPathComponent("dato.txt"),
+           let texto = try? String(contentsOf: url, encoding: .utf8), !texto.isEmpty {
+            return texto
+        }
+        
+        // 2. Lee la carpeta compartida real asignada por SideStore
+        let libraryURL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+        if let groupContainers = libraryURL?.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Shared/AppGroup"),
+           let folders = try? FileManager.default.contentsOfDirectory(at: groupContainers, includingPropertiesForKeys: nil) {
+            for folder in folders {
+                let fileURL = folder.appendingPathComponent("dato.txt")
+                if let texto = try? String(contentsOf: fileURL, encoding: .utf8), !texto.isEmpty {
+                    return texto
+                }
+            }
+        }
+        
+        return "Sin datos"
     }
 }
 
