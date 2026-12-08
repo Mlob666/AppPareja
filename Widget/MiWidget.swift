@@ -22,7 +22,7 @@ struct Provider: TimelineProvider {
     }
 
     private func leerDato() -> String {
-        // 1. Intenta leer por el identificador directo
+        // 1.- Intenta leer por el identificador directo
         if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.miapp.personal")?.appendingPathComponent("dato.txt"),
            let texto = try? String(contentsOf: url, encoding: .utf8), !texto.isEmpty {
             return texto
