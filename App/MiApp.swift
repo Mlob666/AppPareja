@@ -25,11 +25,13 @@ struct ContentView: View {
     
     var body: some View {
         ZStack {
+            // Fondo principal (#0d0a12)
             Color(red: 13/255, green: 10/255, blue: 18/255)
                 .ignoresSafeArea()
             
             ScrollView {
                 VStack(spacing: 16) {
+                    // 1. Carrusel "JUNTOS POR"
                     TabView(selection: $paginaActual) {
                         TarjetaVista1(desde: Self.startDate, hasta: ahora)
                             .padding(.horizontal, 4)
@@ -42,6 +44,7 @@ struct ContentView: View {
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .frame(height: 155)
                     
+                    // Puntos indicadores (Dots)
                     HStack(spacing: 8) {
                         Circle()
                             .fill(paginaActual == 0 ? Color.white : Color.white.opacity(0.2))
@@ -51,6 +54,10 @@ struct ContentView: View {
                             .frame(width: 6, height: 6)
                     }
                     .animation(.easeInOut(duration: 0.25), value: paginaActual)
+                    
+                    // 2. Tarjeta "Nuestras horas 🕛"
+                    TarjetaNuestrasHoras(ahora: ahora)
+                        .padding(.top, 4)
                     
                     Spacer()
                 }
@@ -117,6 +124,151 @@ struct TarjetaVista2: View {
                 CeldaTiempo(valor: String(format: "%02d", max(0, c.minute ?? 0)), etiqueta: "minutos", mostrarSeparador: false)
             }
         }
+    }
+}
+
+// MARK: - TARJETA 2: Nuestras horas 🕛 (Chile / Valencia)
+struct TarjetaNuestrasHoras: View {
+    let ahora: Date
+    
+    private static let tzChile = TimeZone(identifier: "America/Santiago") ?? .current
+    private static let tzValencia = TimeZone(identifier: "Europe/Madrid") ?? .current
+    
+    private static let formatterChile: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm"
+        df.timeZone = tzChile
+        return df
+    }()
+    
+    private static let formatterValencia: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm"
+        df.timeZone = tzValencia
+        return df
+    }()
+    
+    private var textoDiferencia: String {
+        let secChile = Self.tzChile.secondsFromGMT(for: ahora)
+        let secValencia = Self.tzValencia.secondsFromGMT(for: ahora)
+        let deltaMinutos = abs(secValencia - secChile) / 60
+        let horas = deltaMinutos / 60
+        let minutos = deltaMinutos % 60
+        
+        let textoHoras = "\(horas) \(horas == 1 ? "hora" : "horas")"
+        if minutos > 0 {
+            return "\(textoHoras) y \(minutos) minutos de diferencia"
+        }
+        return "\(textoHoras) de diferencia"
+    }
+    
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("Nuestras horas 🕛")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255)) // #ff9ebb
+            
+            HStack(spacing: 6) {
+                // Extremo izquierdo: Chile
+                CajaZonaHoraria(
+                    banderaLugar: "🇨🇱 Chile",
+                    hora: Self.formatterChile.string(from: ahora)
+                )
+                
+                // Puente central con líneas discontinuas y diferencia
+                HStack(spacing: 4) {
+                    LineaDiscontinua()
+                    
+                    Text(textoDiferencia)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 7)
+                        .background(Color(red: 30/255, green: 19/255, blue: 38/255)) // #1e1326
+                        .cornerRadius(13)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13)
+                                .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                        )
+                    
+                    LineaDiscontinua()
+                }
+                
+                // Extremo derecho: Valencia
+                CajaZonaHoraria(
+                    banderaLugar: "🇪🇸 Valencia",
+                    hora: Self.formatterValencia.string(from: ahora)
+                )
+            }
+        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 42/255, green: 22/255, blue: 54/255),
+                    Color(red: 26/255, green: 16/255, blue: 36/255)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .cornerRadius(24)
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.4), radius: 12, x: 0, y: 6)
+    }
+}
+
+struct CajaZonaHoraria: View {
+    let banderaLugar: String
+    let hora: String
+    
+    var body: some View {
+        VStack(spacing: 9) {
+            Text(banderaLugar)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            
+            Text(hora)
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.white)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .frame(width: 102)
+        .padding(.vertical, 17)
+        .padding(.horizontal, 4)
+        .background(Color(red: 30/255, green: 19/255, blue: 38/255)) // #1e1326
+        .cornerRadius(18)
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.white.opacity(0.13), lineWidth: 1)
+        )
+    }
+}
+
+struct LineaDiscontinua: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: geo.size.height / 2))
+                path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+            }
+            .stroke(
+                Color.white.opacity(0.25),
+                style: StrokeStyle(lineWidth: 2, dash: [4, 4])
+            )
+        }
+        .frame(height: 2)
     }
 }
 
