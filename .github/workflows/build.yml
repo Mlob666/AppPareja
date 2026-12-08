@@ -18,22 +18,23 @@ jobs:
       - name: Instalar XcodeGen
         run: brew install xcodegen
 
-      - name: Generar proyecto de Xcode
-        run: xcodegen generate
+      - name: Generar proyecto de Xcode con versión dinámica
+        run: |
+          sed -i '' 's/MARKETING_VERSION: "1.0"/MARKETING_VERSION: "1.0.${{ github.run_number }}"/' project.yml
+          sed -i '' 's/CURRENT_PROJECT_VERSION: "1"/CURRENT_PROJECT_VERSION: "${{ github.run_number }}"/' project.yml
+          xcodegen generate
 
       - name: Compilar App y Widget
         run: |
           xcodebuild build -project MiAppPersonal.xcodeproj \
-          -target MiApp \
-          -target MiWidgetExtension \
-          -configuration Release \
-          -sdk iphoneos \
-          SYMROOT=build \
-          MARKETING_VERSION="1.0.${{ github.run_number }}" \
-          CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-          CODE_SIGNING_ALLOWED=NO \
-          CODE_SIGNING_REQUIRED=NO \
-          CODE_SIGN_IDENTITY=""
+            -target MiApp \
+            -target MiWidgetExtension \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT=build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Empaquetar .ipa con el Widget incluido
         run: |
