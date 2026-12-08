@@ -26,14 +26,12 @@ struct SpotifyTrackState: Equatable {
     
     var isFresh: Bool {
         guard isPlaying, !title.isEmpty else { return false }
-        // Consideramos activa la canción si se actualizó hace menos de 2 minutos
         let nowMs = Date().timeIntervalSince1970 * 1000
         return (nowMs - updatedAt) < 120_000
     }
 }
 
 final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
-    // Configuración de tu proyecto Firebase (idéntica a script.js)
     private let firebaseApiKey = "AIzaSyAR5MPETpeVBJ9jp9tsMcb8Oipx8t1oPn8"
     private let databaseURL = "https://pagina-para-mi-vida-default-rtdb.firebaseio.com"
     private let userUIDs: [String: String] = [
@@ -41,18 +39,15 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         "SQrfzoy6wvSJAwZysVfTgnlIK953": "user2"  // Marta
     ]
     
-    // Configuración Spotify PKCE
     private let spotifyClientID = "f398d608f2c2423c8895ea037d51c06b"
     private let spotifyRedirectURI = "apppareja://callback"
     private let spotifyScope = "user-read-currently-playing"
     
-    // Estado de Sesión Firebase
-    @Published var currentUserKey: String? = nil // "user1" o "user2"
+    @Published var currentUserKey: String? = nil
     @Published var userEmail: String = ""
     @Published var isLoggingIn: Bool = false
     @Published var authError: String? = nil
     
-    // Estado de Spotify y Perfiles
     @Published var spotifyUser1: SpotifyTrackState? = nil
     @Published var spotifyUser2: SpotifyTrackState? = nil
     @Published var avatarUser1: String = ""
@@ -177,7 +172,7 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         return idToken
     }
     
-    // MARK: - Sincronización Realtime (Leer ambos usuarios + Subir mi Spotify)
+    // MARK: - Sincronización Realtime
     func startSyncLoop() {
         syncTimer?.cancel()
         Task { await syncAllData() }
@@ -194,12 +189,10 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         guard currentUserKey != nil else { return }
         guard let token = await refreshFirebaseTokenIfNeeded() else { return }
         
-        // 1. Si tengo Spotify conectado, consultar mi reproducción actual y subirla a Firebase
         if isSpotifyConnected {
             await pollAndPublishMySpotify(firebaseToken: token)
         }
         
-        // 2. Leer estado de Spotify y avatares de ambos desde Firebase
         await fetchFirebaseNode(path: "spotify", token: token) { json in
             if let u1 = json["user1"] as? [String: Any] {
                 self.spotifyUser1 = self.parseSpotifyNode(u1)
@@ -309,21 +302,29 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         return try? JSONDecoder().decode(SpotifyTokens.self, from: data)
     }
     
+    private func formURLEncode(_ params: [String: String]) -> Data? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "+&=?/:")
+        let body = params.compactMap { key, val -> String? in
+            guard let k = key.addingPercentEncoding(withAllowedCharacters: allowed),
+                  let v = val.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+            return "\(k)=\(v)"
+        }.joined(separator: "&")
+        return body.data(using: .utf8)
+    }
+    
     private func exchangeSpotifyCode(code: String, verifier: String) async {
         guard let url = URL(string: "https://accounts.spotify.com/api/token") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        
-        var comps = URLComponents()
-        comps.queryItems = [
-            URLQueryItem(name: "client_id", value: spotifyClientID),
-            URLQueryItem(name: "grant_type", value: "authorization_code"),
-            URLQueryItem(name: "code", value: code),
-            URLQueryItem(name: "redirect_uri", value: spotifyRedirectURI),
-            URLQueryItem(name: "code_verifier", value: verifier)
-        ]
-        req.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
+        req.httpBody = formURLEncode([
+            "client_id": spotifyClientID,
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": spotifyRedirectURI,
+            "code_verifier": verifier
+        ])
         
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
@@ -348,70 +349,6 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         }
     }
     
-    private func pollAndPublishMySpotify(firebaseToken: String) async {
-        guard let profile = currentUserKey,
-              let spToken = await validSpotifyAccessToken(),
-              let spURL = URL(string: "https://api.spotify.com/v1/me/player/currently-playing") else {
-            await MainActor.run {
-                self.spotifyStatusMessage = "Sin token válido de Spotify. Reconecta."
-            }
-            return
-        }
-        
-        var req = URLRequest(url: spURL)
-        req.setValue("Bearer \(spToken)", forHTTPHeaderField: "Authorization")
-        
-        guard let (data, response) = try? await URLSession.shared.data(for: req),
-              let http = response as? HTTPURLResponse else { return }
-        
-        var payload: [String: Any] = [
-            "isPlaying": false,
-            "updatedAt": [".sv": "timestamp"]
-        ]
-        
-        if http.statusCode == 200,
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let isPlaying = json["is_playing"] as? Bool, isPlaying,
-           let item = json["item"] as? [String: Any],
-           let title = item["name"] as? String {
-            let artists = (item["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: ", ") ?? ""
-            let extURL = (item["external_urls"] as? [String: Any])?["spotify"] as? String ?? ""
-            payload = [
-                "title": title,
-                "artist": artists,
-                "url": extURL,
-                "isPlaying": true,
-                "updatedAt": [".sv": "timestamp"]
-            ]
-            await MainActor.run {
-                self.spotifyStatusMessage = "Sincronizado: \(title)"
-            }
-        } else if http.statusCode == 204 || http.statusCode == 200 {
-            await MainActor.run {
-                self.spotifyStatusMessage = "Spotify conectado (en pausa)"
-            }
-        } else {
-            await MainActor.run {
-                self.spotifyStatusMessage = "Spotify respondió HTTP \(http.statusCode)"
-            }
-            return
-        }
-        
-        guard let fbURL = URL(string: "\(databaseURL)/spotify/\(profile).json?auth=\(firebaseToken)") else { return }
-        var fbReq = URLRequest(url: fbURL)
-        fbReq.httpMethod = "PUT"
-        fbReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        fbReq.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        
-        if let (fbData, fbResp) = try? await URLSession.shared.data(for: fbReq),
-           let fbHttp = fbResp as? HTTPURLResponse, fbHttp.statusCode != 200 {
-            let errText = String(data: fbData, encoding: .utf8) ?? ""
-            await MainActor.run {
-                self.spotifyStatusMessage = "Error Firebase (\(fbHttp.statusCode)): \(errText)"
-            }
-        }
-    }
-    
     private func validSpotifyAccessToken() async -> String? {
         guard let tokens = loadSpotifyTokens() else { return nil }
         if Date().timeIntervalSince1970 < tokens.expiresAt - 60 {
@@ -421,7 +358,11 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.httpBody = "client_id=\(spotifyClientID)&grant_type=refresh_token&refresh_token=\(tokens.refreshToken)".data(using: .utf8)
+        req.httpBody = formURLEncode([
+            "client_id": spotifyClientID,
+            "grant_type": "refresh_token",
+            "refresh_token": tokens.refreshToken
+        ])
         
         if let (data, _) = try? await URLSession.shared.data(for: req),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -541,7 +482,7 @@ struct MainTabView: View {
                 }
                 .tag(1)
         }
-        .tint(Color(red: 255/255, green: 123/255, blue: 156/255)) // #ff7b9c
+        .tint(Color(red: 255/255, green: 123/255, blue: 156/255))
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task { await session.syncAllData() }
@@ -574,7 +515,6 @@ struct HomeView: View {
             
             ScrollView {
                 VStack(spacing: 18) {
-                    // 1. Carrusel "JUNTOS POR"
                     VStack(spacing: 14) {
                         TabView(selection: $paginaActual) {
                             TarjetaVista1(desde: Self.startDate, hasta: ahora)
@@ -599,13 +539,10 @@ struct HomeView: View {
                         .animation(.easeInOut(duration: 0.25), value: paginaActual)
                     }
                     
-                    // 2. Nuestras horas
                     TarjetaNuestrasHoras(ahora: ahora)
                     
-                    // 3. Días para vernos
                     TarjetaReencuentro(ahora: ahora, destino: Self.reunionDate)
                     
-                    // 4. Nuestra música 🎵
                     TarjetaSpotify(onGoToAccount: onGoToAccount)
                     
                     Spacer(minLength: 24)
@@ -620,7 +557,7 @@ struct HomeView: View {
     }
 }
 
-// MARK: - TARJETA 4: NUESTRA MÚSICA 🎵
+// MARK: - TARJETA 4: NUESTRA MÚSICA
 struct TarjetaSpotify: View {
     @EnvironmentObject var session: AppSessionManager
     var onGoToAccount: () -> Void
@@ -671,7 +608,7 @@ struct TarjetaSpotify: View {
                             .foregroundColor(Color(red: 16/255, green: 35/255, blue: 24/255))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 9)
-                            .background(Color(red: 30/255, green: 215/255, blue: 96/255)) // #1ed760
+                            .background(Color(red: 30/255, green: 215/255, blue: 96/255))
                             .cornerRadius(18)
                     }
                     .padding(.top, 4)
@@ -707,7 +644,6 @@ struct PerfilSpotifyColumna: View {
     
     var body: some View {
         VStack(spacing: 10) {
-            // Burbuja de canción o reposo
             if let track = estado, track.isFresh {
                 Button {
                     if let url = URL(string: track.url) {
@@ -755,7 +691,6 @@ struct PerfilSpotifyColumna: View {
                     )
             }
             
-            // Avatar circular
             AvatarView(base64String: avatarBase64, size: 76)
             
             Text(nombre)
@@ -820,7 +755,6 @@ struct AccountView: View {
                         .padding(.top, 16)
                     
                     if session.currentUserKey == nil {
-                        // Formulario de Inicio de Sesión
                         VStack(spacing: 14) {
                             Text("Inicia sesión con tu cuenta para identificar tu perfil y sincronizar tu Spotify.")
                                 .font(.system(size: 13))
@@ -885,7 +819,6 @@ struct AccountView: View {
                         .cornerRadius(24)
                         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     } else {
-                        // Panel de Perfil Conectado
                         VStack(spacing: 16) {
                             AvatarView(
                                 base64String: session.currentUserKey == "user1" ? session.avatarUser1 : session.avatarUser2,
@@ -904,14 +837,13 @@ struct AccountView: View {
                             
                             Divider().background(Color.white.opacity(0.15))
                             
-                            // Sección Spotify
                             VStack(spacing: 10) {
                                 Text("Conexión con Spotify")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
                                 
                                 if session.isSpotifyConnected {
-                                    Text("Tu cuenta de Spotify está vinculada y compartiendo tu música en vivo.")
+                                    Text("Tu cuenta de Spotify está vinculada.")
                                         .font(.system(size: 12))
                                         .foregroundColor(Color(red: 30/255, green: 215/255, blue: 96/255))
                                         .multilineTextAlignment(.center)
@@ -950,6 +882,7 @@ struct AccountView: View {
                                     Text(session.spotifyStatusMessage)
                                         .font(.system(size: 11))
                                         .foregroundColor(Color(red: 188/255, green: 170/255, blue: 198/255))
+                                        .multilineTextAlignment(.center)
                                 }
                             }
                             
@@ -985,7 +918,7 @@ struct AccountView: View {
     }
 }
 
-// MARK: - TARJETAS ANTERIORES (JUNTOS POR, NUESTRAS HORAS, REENCUENTRO)
+// MARK: - TARJETAS ANTERIORES
 struct TarjetaVista1: View {
     let desde: Date
     let hasta: Date
