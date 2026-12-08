@@ -314,26 +314,100 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let params = [
-            "client_id": spotifyClientID,
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": spotifyRedirectURI,
-            "code_verifier": verifier
-        ]
-        req.httpBody = params.map { "\($0.key)=\($0.value)" }.joined(separator: "&").data(using: .utf8)
         
-        if let (data, _) = try? await URLSession.shared.data(for: req),
+        var comps = URLComponents()
+        comps.queryItems = [
+            URLQueryItem(name: "client_id", value: spotifyClientID),
+            URLQueryItem(name: "grant_type", value: "authorization_code"),
+            URLQueryItem(name: "code", value: code),
+            URLQueryItem(name: "redirect_uri", value: spotifyRedirectURI),
+            URLQueryItem(name: "code_verifier", value: verifier)
+        ]
+        req.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
+        
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let access = json["access_token"] as? String,
+               let refresh = json["refresh_token"] as? String,
+               let expiresIn = json["expires_in"] as? Double {
+                let tokens = SpotifyTokens(accessToken: access, refreshToken: refresh, expiresAt: Date().timeIntervalSince1970 + expiresIn)
+                saveSpotifyTokens(tokens)
+                await syncAllData()
+            } else {
+                let raw = String(data: data, encoding: .utf8) ?? ""
+                await MainActor.run {
+                    self.spotifyStatusMessage = "Error Spotify (\(status)): \(raw)"
+                }
+            }
+        } catch {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Error red Spotify: \(error.localizedDescription)"
+            }
+        }
+    }
+    
+    private func pollAndPublishMySpotify(firebaseToken: String) async {
+        guard let profile = currentUserKey,
+              let spToken = await validSpotifyAccessToken(),
+              let spURL = URL(string: "https://api.spotify.com/v1/me/player/currently-playing") else {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Sin token válido de Spotify. Reconecta."
+            }
+            return
+        }
+        
+        var req = URLRequest(url: spURL)
+        req.setValue("Bearer \(spToken)", forHTTPHeaderField: "Authorization")
+        
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              let http = response as? HTTPURLResponse else { return }
+        
+        var payload: [String: Any] = [
+            "isPlaying": false,
+            "updatedAt": [".sv": "timestamp"]
+        ]
+        
+        if http.statusCode == 200,
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let access = json["access_token"] as? String,
-           let refresh = json["refresh_token"] as? String,
-           let expiresIn = json["expires_in"] as? Double {
-            let tokens = SpotifyTokens(accessToken: access, refreshToken: refresh, expiresAt: Date().timeIntervalSince1970 + expiresIn)
-            saveSpotifyTokens(tokens)
-            await syncAllData()
+           let isPlaying = json["is_playing"] as? Bool, isPlaying,
+           let item = json["item"] as? [String: Any],
+           let title = item["name"] as? String {
+            let artists = (item["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: ", ") ?? ""
+            let extURL = (item["external_urls"] as? [String: Any])?["spotify"] as? String ?? ""
+            payload = [
+                "title": title,
+                "artist": artists,
+                "url": extURL,
+                "isPlaying": true,
+                "updatedAt": [".sv": "timestamp"]
+            ]
+            await MainActor.run {
+                self.spotifyStatusMessage = "Sincronizado: \(title)"
+            }
+        } else if http.statusCode == 204 || http.statusCode == 200 {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Spotify conectado (en pausa)"
+            }
         } else {
             await MainActor.run {
-                self.spotifyStatusMessage = "No se pudo validar el código de Spotify."
+                self.spotifyStatusMessage = "Spotify respondió HTTP \(http.statusCode)"
+            }
+            return
+        }
+        
+        guard let fbURL = URL(string: "\(databaseURL)/spotify/\(profile).json?auth=\(firebaseToken)") else { return }
+        var fbReq = URLRequest(url: fbURL)
+        fbReq.httpMethod = "PUT"
+        fbReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        fbReq.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        
+        if let (fbData, fbResp) = try? await URLSession.shared.data(for: fbReq),
+           let fbHttp = fbResp as? HTTPURLResponse, fbHttp.statusCode != 200 {
+            let errText = String(data: fbData, encoding: .utf8) ?? ""
+            await MainActor.run {
+                self.spotifyStatusMessage = "Error Firebase (\(fbHttp.statusCode)): \(errText)"
             }
         }
     }
@@ -364,7 +438,12 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
     private func pollAndPublishMySpotify(firebaseToken: String) async {
         guard let profile = currentUserKey,
               let spToken = await validSpotifyAccessToken(),
-              let spURL = URL(string: "https://api.spotify.com/v1/me/player/currently-playing") else { return }
+              let spURL = URL(string: "https://api.spotify.com/v1/me/player/currently-playing") else {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Sin token válido de Spotify. Reconecta."
+            }
+            return
+        }
         
         var req = URLRequest(url: spURL)
         req.setValue("Bearer \(spToken)", forHTTPHeaderField: "Authorization")
@@ -381,7 +460,6 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let isPlaying = json["is_playing"] as? Bool, isPlaying,
            let item = json["item"] as? [String: Any],
-           (item["type"] as? String) == "track",
            let title = item["name"] as? String {
             let artists = (item["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: ", ") ?? ""
             let extURL = (item["external_urls"] as? [String: Any])?["spotify"] as? String ?? ""
@@ -392,6 +470,18 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
                 "isPlaying": true,
                 "updatedAt": [".sv": "timestamp"]
             ]
+            await MainActor.run {
+                self.spotifyStatusMessage = "Sincronizado: \(title)"
+            }
+        } else if http.statusCode == 204 || http.statusCode == 200 {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Spotify conectado (en pausa)"
+            }
+        } else {
+            await MainActor.run {
+                self.spotifyStatusMessage = "Spotify respondió HTTP \(http.statusCode)"
+            }
+            return
         }
         
         guard let fbURL = URL(string: "\(databaseURL)/spotify/\(profile).json?auth=\(firebaseToken)") else { return }
@@ -399,7 +489,14 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
         fbReq.httpMethod = "PUT"
         fbReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
         fbReq.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        _ = try? await URLSession.shared.data(for: fbReq)
+        
+        if let (fbData, fbResp) = try? await URLSession.shared.data(for: fbReq),
+           let fbHttp = fbResp as? HTTPURLResponse, fbHttp.statusCode != 200 {
+            let errText = String(data: fbData, encoding: .utf8) ?? ""
+            await MainActor.run {
+                self.spotifyStatusMessage = "Error Firebase (\(fbHttp.statusCode)): \(errText)"
+            }
+        }
     }
     
     private func generateRandomString(length: Int) -> String {
@@ -419,6 +516,7 @@ final class AppSessionManager: NSObject, ObservableObject, ASWebAuthenticationPr
 // MARK: - NAVEGACIÓN INFERIOR (INICIO / CUENTA)
 struct MainTabView: View {
     @EnvironmentObject var session: AppSessionManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: Int = 0
     
     init() {
@@ -444,6 +542,11 @@ struct MainTabView: View {
                 .tag(1)
         }
         .tint(Color(red: 255/255, green: 123/255, blue: 156/255)) // #ff7b9c
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                Task { await session.syncAllData() }
+            }
+        }
     }
 }
 
