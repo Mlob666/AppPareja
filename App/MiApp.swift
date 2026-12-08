@@ -23,6 +23,12 @@ struct ContentView: View {
         return formatter.date(from: "2023-03-08T23:04:00+01:00") ?? Date()
     }()
     
+    // Reencuentro Madrid: 16 de diciembre de 2026 a las 09:00 en España (CET = UTC+1)
+    private static let reunionDate: Date = {
+        let formatter = ISO8601DateFormatter()
+        return formatter.date(from: "2026-12-16T09:00:00+01:00") ?? Date()
+    }()
+    
     var body: some View {
         ZStack {
             // Fondo principal (#0d0a12)
@@ -30,39 +36,43 @@ struct ContentView: View {
                 .ignoresSafeArea()
             
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 18) {
                     // 1. Carrusel "JUNTOS POR"
-                    TabView(selection: $paginaActual) {
-                        TarjetaVista1(desde: Self.startDate, hasta: ahora)
-                            .padding(.horizontal, 4)
-                            .tag(0)
+                    VStack(spacing: 14) {
+                        TabView(selection: $paginaActual) {
+                            TarjetaVista1(desde: Self.startDate, hasta: ahora)
+                                .padding(.horizontal, 4)
+                                .tag(0)
+                            
+                            TarjetaVista2(desde: Self.startDate, hasta: ahora)
+                                .padding(.horizontal, 4)
+                                .tag(1)
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .frame(height: 155)
                         
-                        TarjetaVista2(desde: Self.startDate, hasta: ahora)
-                            .padding(.horizontal, 4)
-                            .tag(1)
+                        // Puntos indicadores (Dots)
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(paginaActual == 0 ? Color.white : Color.white.opacity(0.2))
+                                .frame(width: 6, height: 6)
+                            Circle()
+                                .fill(paginaActual == 1 ? Color.white : Color.white.opacity(0.2))
+                                .frame(width: 6, height: 6)
+                        }
+                        .animation(.easeInOut(duration: 0.25), value: paginaActual)
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .frame(height: 155)
-                    
-                    // Puntos indicadores (Dots)
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(paginaActual == 0 ? Color.white : Color.white.opacity(0.2))
-                            .frame(width: 6, height: 6)
-                        Circle()
-                            .fill(paginaActual == 1 ? Color.white : Color.white.opacity(0.2))
-                            .frame(width: 6, height: 6)
-                    }
-                    .animation(.easeInOut(duration: 0.25), value: paginaActual)
                     
                     // 2. Tarjeta "Nuestras horas 🕛"
                     TarjetaNuestrasHoras(ahora: ahora)
-                        .padding(.top, 4)
                     
-                    Spacer()
+                    // 3. Tarjeta "Días para vernos"
+                    TarjetaReencuentro(ahora: ahora, destino: Self.reunionDate)
+                    
+                    Spacer(minLength: 20)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 30)
+                .padding(.top, 24)
             }
         }
         .onReceive(timer) { fecha in
@@ -169,13 +179,11 @@ struct TarjetaNuestrasHoras: View {
                 .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
             
             HStack(spacing: 6) {
-                // Extremo izquierdo: Chile
                 CajaZonaHoraria(
                     banderaLugar: "🇨🇱 Chile",
                     hora: Self.formatterChile.string(from: ahora)
                 )
                 
-                // Puente central con líneas discontinuas y prioridad para el texto
                 HStack(spacing: 4) {
                     LineaDiscontinua()
                         .frame(minWidth: 6)
@@ -200,7 +208,6 @@ struct TarjetaNuestrasHoras: View {
                         .frame(minWidth: 6)
                 }
                 
-                // Extremo derecho: Valencia
                 CajaZonaHoraria(
                     banderaLugar: "🇪🇸 Valencia",
                     hora: Self.formatterValencia.string(from: ahora)
@@ -272,6 +279,91 @@ struct LineaDiscontinua: View {
             )
         }
         .frame(height: 2)
+    }
+}
+
+// MARK: - TARJETA 3: Días para vernos (Cuenta regresiva Madrid: 16 dic 2026, 09:00 CET)
+struct TarjetaReencuentro: View {
+    let ahora: Date
+    let destino: Date
+    
+    private var restante: (dias: Int, horas: Int, minutos: Int, terminado: Bool) {
+        let diff = Int(destino.timeIntervalSince(ahora))
+        if diff <= 0 {
+            return (0, 0, 0, true)
+        }
+        let dias = diff / 86400
+        let horas = (diff % 86400) / 3600
+        let minutos = (diff % 3600) / 60
+        return (dias, horas, minutos, false)
+    }
+    
+    var body: some View {
+        let r = restante
+        VStack(spacing: 20) {
+            Text("Días para vernos")
+                .font(.system(size: 21, weight: .bold))
+                .foregroundColor(Color(red: 255/255, green: 208/255, blue: 226/255)) // #ffd0e2
+            
+            HStack(spacing: 12) {
+                CajaCuentaRegresiva(valor: String(format: "%02d", r.dias), etiqueta: "días")
+                CajaCuentaRegresiva(valor: String(format: "%02d", r.horas), etiqueta: "horas")
+                CajaCuentaRegresiva(valor: String(format: "%02d", r.minutos), etiqueta: "min")
+            }
+            
+            if r.terminado {
+                Text("¡Por fin juntos! 🧡")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Color(red: 248/255, green: 180/255, blue: 208/255))
+            }
+        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 52/255, green: 27/255, blue: 68/255), // #341b44
+                    Color(red: 34/255, green: 21/255, blue: 46/255)  // #22152e
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .cornerRadius(25)
+        .overlay(
+            RoundedRectangle(cornerRadius: 25)
+                .stroke(Color(red: 255/255, green: 184/255, blue: 215/255).opacity(0.17), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.25), radius: 14, x: 0, y: 6)
+    }
+}
+
+struct CajaCuentaRegresiva: View {
+    let valor: String
+    let etiqueta: String
+    
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(valor)
+                .font(.system(size: 32, weight: .heavy))
+                .foregroundColor(.white)
+                .monospacedDigit()
+                .lineLimit(1)
+            
+            Text(etiqueta)
+                .font(.system(size: 12))
+                .foregroundColor(Color(red: 237/255, green: 187/255, blue: 209/255)) // #edbbd1
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 6)
+        .background(Color(red: 12/255, green: 6/255, blue: 21/255).opacity(0.38))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
     }
 }
 
