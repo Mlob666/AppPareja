@@ -157,16 +157,16 @@ struct TarjetaNuestrasHoras: View {
         
         let textoHoras = "\(horas) \(horas == 1 ? "hora" : "horas")"
         if minutos > 0 {
-            return "\(textoHoras) y \(minutos) minutos de diferencia"
+            return "\(textoHoras) y \(minutos) min\nde diferencia"
         }
-        return "\(textoHoras) de diferencia"
+        return "\(textoHoras)\nde diferencia"
     }
     
     var body: some View {
         VStack(spacing: 18) {
             Text("Nuestras horas 🕛")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255)) // #ff9ebb
+                .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
             
             HStack(spacing: 6) {
                 // Extremo izquierdo: Chile
@@ -175,19 +175,21 @@ struct TarjetaNuestrasHoras: View {
                     hora: Self.formatterChile.string(from: ahora)
                 )
                 
-                // Puente central con líneas discontinuas y diferencia
+                // Puente central con líneas discontinuas y prioridad para el texto
                 HStack(spacing: 4) {
                     LineaDiscontinua()
+                        .frame(minWidth: 6)
                     
                     Text(textoDiferencia)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .fixedSize(horizontal: true, vertical: true)
+                        .layoutPriority(1)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 7)
-                        .background(Color(red: 30/255, green: 19/255, blue: 38/255)) // #1e1326
+                        .background(Color(red: 30/255, green: 19/255, blue: 38/255))
                         .cornerRadius(13)
                         .overlay(
                             RoundedRectangle(cornerRadius: 13)
@@ -195,6 +197,7 @@ struct TarjetaNuestrasHoras: View {
                         )
                     
                     LineaDiscontinua()
+                        .frame(minWidth: 6)
                 }
                 
                 // Extremo derecho: Valencia
@@ -205,7 +208,7 @@ struct TarjetaNuestrasHoras: View {
             }
         }
         .padding(.vertical, 24)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .background(
             LinearGradient(
@@ -231,7 +234,7 @@ struct CajaZonaHoraria: View {
     let hora: String
     
     var body: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 8) {
             Text(banderaLugar)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(red: 255/255, green: 158/255, blue: 187/255))
@@ -239,15 +242,15 @@ struct CajaZonaHoraria: View {
                 .minimumScaleFactor(0.8)
             
             Text(hora)
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundColor(.white)
                 .monospacedDigit()
                 .lineLimit(1)
         }
-        .frame(width: 102)
-        .padding(.vertical, 17)
+        .frame(width: 96)
+        .padding(.vertical, 16)
         .padding(.horizontal, 4)
-        .background(Color(red: 30/255, green: 19/255, blue: 38/255)) // #1e1326
+        .background(Color(red: 30/255, green: 19/255, blue: 38/255))
         .cornerRadius(18)
         .overlay(
             RoundedRectangle(cornerRadius: 18)
