@@ -21,6 +21,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: MiApp
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         AppGroupID: $(TeamIdentifierPrefix)group.com.miapp.personal
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -42,6 +44,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: MiWidget
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         AppGroupID: $(TeamIdentifierPrefix)group.com.miapp.personal
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
