@@ -18,23 +18,24 @@ jobs:
       - name: Generar proyecto de Xcode
         run: xcodegen generate
 
-      - name: Compilar app sin firmar
+      - name: Compilar App y Widget
         run: |
           xcodebuild build -project MiAppPersonal.xcodeproj \
-            -scheme MiApp \
+            -target MiApp \
+            -target MiWidgetExtension \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            EXPANDED_CODE_SIGN_IDENTITY="" \
-            VALIDATE_PRODUCT=NO
+            CODE_SIGN_IDENTITY=""
 
-      - name: Empaquetar archivo .ipa
+      - name: Empaquetar .ipa con el Widget incluido
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/MiApp.app Payload/
+          mkdir -p Payload/MiApp.app/PlugIns
+          cp -r build/Build/Products/Release-iphoneos/MiWidgetExtension.appex Payload/MiApp.app/PlugIns/
           zip -r MiAppPersonal.ipa Payload
 
       - name: Subir .ipa para descarga
