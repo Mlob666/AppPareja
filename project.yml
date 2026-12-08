@@ -27,6 +27,9 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - apppareja
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.miapp.personal
