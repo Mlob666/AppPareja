@@ -4,6 +4,13 @@ options:
   deploymentTarget:
     iOS: "17.0"
 
+settings:
+  base:
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    EXPANDED_CODE_SIGN_IDENTITY: ""
+
 targets:
   MiApp:
     type: application
@@ -21,6 +28,8 @@ targets:
           - group.com.miapp.personal
     dependencies:
       - target: MiWidgetExtension
+        embed: true
+        codeSign: false
 
   MiWidgetExtension:
     type: app-extension
