@@ -21,6 +21,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: MiApp
+        AppGroupID: $(TeamIdentifierPrefix)group.com.miapp.personal
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -41,6 +42,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: MiWidget
+        AppGroupID: $(TeamIdentifierPrefix)group.com.miapp.personal
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

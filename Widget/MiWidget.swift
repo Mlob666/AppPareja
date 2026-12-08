@@ -22,7 +22,8 @@ struct Provider: TimelineProvider {
     }
 
     private func leerDato() -> String {
-        let defaults = UserDefaults(suiteName: "group.com.miapp.personal")
+        let groupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "group.com.miapp.personal"
+        let defaults = UserDefaults(suiteName: groupID)
         return defaults?.string(forKey: "mensaje") ?? "Sin datos"
     }
 }

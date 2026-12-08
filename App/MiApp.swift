@@ -3,9 +3,12 @@ import WidgetKit
 
 @main
 struct MiApp: App {
-    // Este identificador conecta la app con el widget
-    @AppStorage("mensaje", store: UserDefaults(suiteName: "group.com.miapp.personal"))
-    var mensaje: String = "Hola desde mi app"
+    @State private var mensaje: String = ""
+    
+    private var sharedDefaults: UserDefaults? {
+        let groupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "group.com.miapp.personal"
+        return UserDefaults(suiteName: groupID)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -18,12 +21,15 @@ struct MiApp: App {
                     .padding(.horizontal)
                 
                 Button("Actualizar Widget") {
-                    // Fuerza al widget a refrescarse al instante
+                    sharedDefaults?.set(mensaje, forKey: "mensaje")
                     WidgetCenter.shared.reloadAllTimelines()
                 }
                 .buttonStyle(.borderedProminent)
             }
             .padding()
+            .onAppear {
+                mensaje = sharedDefaults?.string(forKey: "mensaje") ?? ""
+            }
         }
     }
 }
